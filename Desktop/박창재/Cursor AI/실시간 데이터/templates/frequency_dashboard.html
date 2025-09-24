@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Frequency 실시간 대시보드</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/date-fns@2.29.3/index.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            color: white;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .card h3 {
+            color: #4a5568;
+            margin-bottom: 20px;
+            font-size: 1.3rem;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 10px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-3px);
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #2d3748;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            color: #718096;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .current-frequency {
+            background: linear-gradient(135deg, #48bb78, #38a169);
+            color: white;
+        }
+
+        .current-frequency .stat-value {
+            color: white;
+            font-size: 3rem;
+        }
+
+        .current-frequency .stat-label {
+            color: rgba(255,255,255,0.9);
+        }
+
+        .chart-container {
+            position: relative;
+            height: 400px;
+            margin-bottom: 20px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #48bb78, #38a169);
+        }
+
+        .btn-warning {
+            background: linear-gradient(135deg, #ed8936, #dd6b20);
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        .status-online {
+            background: #48bb78;
+            animation: pulse 2s infinite;
+        }
+
+        .status-offline {
+            background: #e53e3e;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        .alert {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .alert-success {
+            background: #c6f6d5;
+            color: #22543d;
+            border: 1px solid #9ae6b4;
+        }
+
+        .alert-error {
+            background: #fed7d7;
+            color: #742a2a;
+            border: 1px solid #feb2b2;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #718096;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        @media (max-width: 768px) {
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .stats-grid {
+                grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            }
+            
+            .header h1 {
+                font-size: 2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Frequency 실시간 대시보드</h1>
+            <p>InfluxDB에서 실시간으로 frequency 데이터를 모니터링합니다</p>
+        </div>
+
+        <div class="alert alert-success" id="successAlert"></div>
+        <div class="alert alert-error" id="errorAlert"></div>
+
+        <div class="stats-grid">
+            <div class="stat-card current-frequency">
+                <div class="stat-value" id="currentFrequency">--</div>
+                <div class="stat-label">현재 주파수 (Hz)</div>
+                <div style="margin-top: 10px;">
+                    <span class="status-indicator status-online" id="statusIndicator"></span>
+                    <span id="lastUpdate">연결 중...</span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="currentVoltage">--</div>
+                <div class="stat-label">현재 전압 (V)</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="currentPF">--</div>
+                <div class="stat-label">현재 역률</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="currentPower">--</div>
+                <div class="stat-label">현재 유효전력 (kW)</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="currentCurrent">--</div>
+                <div class="stat-label">현재 전류 (A)</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="currentTHD">--</div>
+                <div class="stat-label">현재 고조파 (THD)</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="dataCount">--</div>
+                <div class="stat-label">데이터 포인트</div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn" onclick="refreshData()">🔄 새로고침</button>
+            <button class="btn btn-success" onclick="exportToExcel()">📊 Excel 내보내기</button>
+            <button class="btn btn-warning" onclick="toggleAutoRefresh()">⏸️ 자동새로고침</button>
+        </div>
+
+        <div class="charts-grid">
+            <div class="card">
+                <h3>📈 주파수 (Hz) - 최근 3시간</h3>
+                <div class="chart-container">
+                    <canvas id="frequencyChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h3>⚡ 단상 전압 (V) - 최근 3시간</h3>
+                <div class="chart-container">
+                    <canvas id="voltageChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h3>⚡ 3상 전압 (V) - 최근 3시간</h3>
+                <div class="chart-container">
+                    <canvas id="voltage3PhaseChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h3>🔋 역률 - 최근 3시간</h3>
+                <div class="chart-container">
+                    <canvas id="pfChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h3>⚡ 유효전력 (kW) - 최근 3시간</h3>
+                <div class="chart-container">
+                    <canvas id="powerChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h3>🔌 전류 (A) - 최근 3시간</h3>
+                <div class="chart-container">
+                    <canvas id="currentChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h3>🌊 고조파 (THD) - 최근 3시간</h3>
+                <div class="chart-container">
+                    <canvas id="thdChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let frequencyChart, voltageChart, voltage3PhaseChart, pfChart, powerChart, currentChart, thdChart;
+        let autoRefresh = true;
+        let refreshInterval;
+
+        // 차트 초기화
+        function initCharts() {
+            // 주파수 차트
+            const frequencyCtx = document.getElementById('frequencyChart').getContext('2d');
+            frequencyChart = new Chart(frequencyCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: '주파수 (Hz)',
+                        data: [],
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 0,
+                        pointHoverRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: '주파수 (Hz)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: '시간'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            titleColor: 'white',
+                            bodyColor: 'white',
+                            borderColor: '#667eea',
+                            borderWidth: 1
+                        }
+                    },
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    }
+                }
+            });
+
+            // 전압 차트
+            const voltageCtx = document.getElementById('voltageChart').getContext('2d');
+            voltageChart = new Chart(voltageCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: '전압 A상 (V)',
+                            data: [],
+                            borderColor: '#f56565',
+                            backgroundColor: 'rgba(245, 101, 101, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '전압 B상 (V)',
+                            data: [],
+                            borderColor: '#48bb78',
+                            backgroundColor: 'rgba(72, 187, 120, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '전압 C상 (V)',
+                            data: [],
+                            borderColor: '#4299e1',
+                            backgroundColor: 'rgba(66, 153, 225, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '전압 평균 (V)',
+                            data: [],
+                            borderColor: '#48bb78',
+                            backgroundColor: 'rgba(72, 187, 120, 0.1)',
+                            borderWidth: 3,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: '전압 (V)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: '시간'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            titleColor: 'white',
+                            bodyColor: 'white',
+                            borderColor: '#48bb78',
+                            borderWidth: 1
+                        }
+                    },
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    }
+                }
+            });
+
+            // 3상 전압 차트
+            const voltage3PhaseCtx = document.getElementById('voltage3PhaseChart').getContext('2d');
+            voltage3PhaseChart = new Chart(voltage3PhaseCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: '전압 AB상 (V)',
+                            data: [],
+                            borderColor: '#f56565',
+                            backgroundColor: 'rgba(245, 101, 101, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '전압 BC상 (V)',
+                            data: [],
+                            borderColor: '#48bb78',
+                            backgroundColor: 'rgba(72, 187, 120, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '전압 CA상 (V)',
+                            data: [],
+                            borderColor: '#4299e1',
+                            backgroundColor: 'rgba(66, 153, 225, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: '3상 전압 (V)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: '시간'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            titleColor: 'white',
+                            bodyColor: 'white',
+                            borderColor: '#48bb78',
+                            borderWidth: 1
+                        }
+                    },
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    }
+                }
+            });
+
+            // 역률 차트
+            const pfCtx = document.getElementById('pfChart').getContext('2d');
+            pfChart = new Chart(pfCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: '역률 A상',
+                            data: [],
+                            borderColor: '#f56565',
+                            backgroundColor: 'rgba(245, 101, 101, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '역률 B상',
+                            data: [],
+                            borderColor: '#48bb78',
+                            backgroundColor: 'rgba(72, 187, 120, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '역률 C상',
+                            data: [],
+                            borderColor: '#4299e1',
+                            backgroundColor: 'rgba(66, 153, 225, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '역률 총합',
+                            data: [],
+                            borderColor: '#ed8936',
+                            backgroundColor: 'rgba(237, 137, 54, 0.1)',
+                            borderWidth: 3,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: '역률'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: '시간'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            titleColor: 'white',
+                            bodyColor: 'white',
+                            borderColor: '#ed8936',
+                            borderWidth: 1
+                        }
+                    },
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    }
+                }
+            });
+
+            // 유효전력 차트
+            const powerCtx = document.getElementById('powerChart').getContext('2d');
+            powerChart = new Chart(powerCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: '유효전력 A상 (kW)',
+                            data: [],
+                            borderColor: '#f56565',
+                            backgroundColor: 'rgba(245, 101, 101, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '유효전력 B상 (kW)',
+                            data: [],
+                            borderColor: '#48bb78',
+                            backgroundColor: 'rgba(72, 187, 120, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '유효전력 C상 (kW)',
+                            data: [],
+                            borderColor: '#4299e1',
+                            backgroundColor: 'rgba(66, 153, 225, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '유효전력 총합 (kW)',
+                            data: [],
+                            borderColor: '#e53e3e',
+                            backgroundColor: 'rgba(229, 62, 62, 0.1)',
+                            borderWidth: 3,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: '유효전력 (kW)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: '시간'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            titleColor: 'white',
+                            bodyColor: 'white',
+                            borderColor: '#e53e3e',
+                            borderWidth: 1
+                        }
+                    },
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    }
+                }
+            });
+
+            // 전류 차트
+            const currentCtx = document.getElementById('currentChart').getContext('2d');
+            currentChart = new Chart(currentCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: '전류 A상 (A)',
+                            data: [],
+                            borderColor: '#f56565',
+                            backgroundColor: 'rgba(245, 101, 101, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '전류 B상 (A)',
+                            data: [],
+                            borderColor: '#48bb78',
+                            backgroundColor: 'rgba(72, 187, 120, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '전류 C상 (A)',
+                            data: [],
+                            borderColor: '#4299e1',
+                            backgroundColor: 'rgba(66, 153, 225, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: '전류 평균 (A)',
+                            data: [],
+                            borderColor: '#9f7aea',
+                            backgroundColor: 'rgba(159, 122, 234, 0.1)',
+                            borderWidth: 3,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: '전류 (A)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: '시간'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            titleColor: 'white',
+                            bodyColor: 'white',
+                            borderColor: '#9f7aea',
+                            borderWidth: 1
+                        }
+                    },
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    }
+                }
+            });
+
+            // 고조파 차트
+            const thdCtx = document.getElementById('thdChart').getContext('2d');
+            thdChart = new Chart(thdCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: 'THD A상',
+                            data: [],
+                            borderColor: '#f56565',
+                            backgroundColor: 'rgba(245, 101, 101, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: 'THD B상',
+                            data: [],
+                            borderColor: '#48bb78',
+                            backgroundColor: 'rgba(72, 187, 120, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        },
+                        {
+                            label: 'THD C상',
+                            data: [],
+                            borderColor: '#4299e1',
+                            backgroundColor: 'rgba(66, 153, 225, 0.1)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 0,
+                            pointHoverRadius: 4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            title: {
+                                display: true,
+                                text: '고조파 (THD %)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: '시간'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            titleColor: 'white',
+                            bodyColor: 'white',
+                            borderColor: '#38b2ac',
+                            borderWidth: 1
+                        }
+                    },
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    }
+                }
+            });
+
+        }
+
+        // 최신 데이터 가져오기
+        async function fetchLatestData() {
+            try {
+                const response = await fetch('/api/latest');
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const data = await response.json();
+                
+                if (data && data.latest_values !== undefined) {
+                    updateCurrentDisplay(data);
+                    updateAllCharts(data);
+                    // 성공 시 상태 표시기 업데이트
+                    const statusIndicator = document.getElementById('statusIndicator');
+                    statusIndicator.className = 'status-indicator status-online';
+                } else {
+                    console.warn('데이터가 없거나 형식이 올바르지 않습니다:', data);
+                    showError('데이터를 가져올 수 없습니다. 서버를 확인해주세요.');
+                }
+            } catch (error) {
+                console.error('최신 데이터 가져오기 실패:', error);
+                showError(`데이터를 가져올 수 없습니다: ${error.message}`);
+                
+                // 오류 시 상태 표시기 업데이트
+                const statusIndicator = document.getElementById('statusIndicator');
+                statusIndicator.className = 'status-indicator status-offline';
+            }
+        }
+
+
+        // 통계 데이터 가져오기
+        async function fetchStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const data = await response.json();
+                
+                if (data && data.success) {
+                    updateStats(data);
+                }
+            } catch (error) {
+                console.error('통계 데이터 가져오기 실패:', error);
+            }
+        }
+
+        // 현재 표시 업데이트
+        function updateCurrentDisplay(data) {
+            const latestValues = data.latest_values || {};
+            
+            document.getElementById('currentFrequency').textContent = (latestValues.frequency || 0).toFixed(3);
+            document.getElementById('currentVoltage').textContent = (latestValues.voltage_avg_ln || 0).toFixed(1);
+            document.getElementById('currentPF').textContent = (latestValues.pf_total || 0).toFixed(3);
+            document.getElementById('currentPower').textContent = (latestValues.active_power_total || 0).toFixed(1);
+            document.getElementById('currentCurrent').textContent = (latestValues.current_avg || 0).toFixed(1);
+            
+            // 고조파 평균값 계산
+            const thdAvg = ((latestValues.thd_a || 0) + (latestValues.thd_b || 0) + (latestValues.thd_c || 0)) / 3;
+            document.getElementById('currentTHD').textContent = thdAvg.toFixed(2);
+            
+            document.getElementById('lastUpdate').textContent = 
+                `마지막 업데이트: ${new Date(data.timestamp).toLocaleString('ko-KR')}`;
+            
+            // 상태 표시기 업데이트
+            const statusIndicator = document.getElementById('statusIndicator');
+            statusIndicator.className = 'status-indicator status-online';
+        }
+
+        // 통계 업데이트
+        function updateStats(stats) {
+            document.getElementById('dataCount').textContent = stats.count.toLocaleString();
+        }
+
+        // 모든 차트 업데이트
+        function updateAllCharts(data) {
+            if (data.data_points && data.data_points.length > 0) {
+                const labels = data.data_points.map(point => {
+                    const date = new Date(point.time);
+                    return date.toLocaleTimeString('ko-KR', { 
+                        hour: '2-digit', 
+                        minute: '2-digit' 
+                    });
+                });
+
+                // 각 필드별 데이터 추출
+                const frequencies = data.data_points.map(point => point.frequency || null);
+                
+                // 단상 전압 데이터
+                const voltageA = data.data_points.map(point => point.voltage_a || null);
+                const voltageB = data.data_points.map(point => point.voltage_b || null);
+                const voltageC = data.data_points.map(point => point.voltage_c || null);
+                const voltageAvg = data.data_points.map(point => point.voltage_avg_ln || null);
+                
+                // 3상 전압 데이터
+                const voltageAB = data.data_points.map(point => point.voltage_ab || null);
+                const voltageBC = data.data_points.map(point => point.voltage_bc || null);
+                const voltageCA = data.data_points.map(point => point.voltage_ca || null);
+                
+                // 역률 데이터
+                const pfA = data.data_points.map(point => point.pf_a || null);
+                const pfB = data.data_points.map(point => point.pf_b || null);
+                const pfC = data.data_points.map(point => point.pf_c || null);
+                const pfTotal = data.data_points.map(point => point.pf_total || null);
+                
+                // 유효전력 데이터
+                const powerA = data.data_points.map(point => point.active_power_a || null);
+                const powerB = data.data_points.map(point => point.active_power_b || null);
+                const powerC = data.data_points.map(point => point.active_power_c || null);
+                const powerTotal = data.data_points.map(point => point.active_power_total || null);
+                
+                // 전류 데이터
+                const currentA = data.data_points.map(point => point.current_a || null);
+                const currentB = data.data_points.map(point => point.current_b || null);
+                const currentC = data.data_points.map(point => point.current_c || null);
+                const currentAvg = data.data_points.map(point => point.current_avg || null);
+                
+                // THD 데이터
+                const thdA = data.data_points.map(point => point.thd_a || null);
+                const thdB = data.data_points.map(point => point.thd_b || null);
+                const thdC = data.data_points.map(point => point.thd_c || null);
+
+                // 각 차트별로 데이터 업데이트
+                if (frequencyChart) {
+                    frequencyChart.data.labels = labels;
+                    frequencyChart.data.datasets[0].data = frequencies;
+                    frequencyChart.update('none');
+                }
+
+                if (voltageChart) {
+                    voltageChart.data.labels = labels;
+                    voltageChart.data.datasets[0].data = voltageA;
+                    voltageChart.data.datasets[1].data = voltageB;
+                    voltageChart.data.datasets[2].data = voltageC;
+                    voltageChart.data.datasets[3].data = voltageAvg;
+                    voltageChart.update('none');
+                }
+
+                if (voltage3PhaseChart) {
+                    voltage3PhaseChart.data.labels = labels;
+                    voltage3PhaseChart.data.datasets[0].data = voltageAB;
+                    voltage3PhaseChart.data.datasets[1].data = voltageBC;
+                    voltage3PhaseChart.data.datasets[2].data = voltageCA;
+                    voltage3PhaseChart.update('none');
+                }
+
+                if (pfChart) {
+                    pfChart.data.labels = labels;
+                    pfChart.data.datasets[0].data = pfA;
+                    pfChart.data.datasets[1].data = pfB;
+                    pfChart.data.datasets[2].data = pfC;
+                    pfChart.data.datasets[3].data = pfTotal;
+                    pfChart.update('none');
+                }
+
+                if (powerChart) {
+                    powerChart.data.labels = labels;
+                    powerChart.data.datasets[0].data = powerA;
+                    powerChart.data.datasets[1].data = powerB;
+                    powerChart.data.datasets[2].data = powerC;
+                    powerChart.data.datasets[3].data = powerTotal;
+                    powerChart.update('none');
+                }
+
+                if (currentChart) {
+                    currentChart.data.labels = labels;
+                    currentChart.data.datasets[0].data = currentA;
+                    currentChart.data.datasets[1].data = currentB;
+                    currentChart.data.datasets[2].data = currentC;
+                    currentChart.data.datasets[3].data = currentAvg;
+                    currentChart.update('none');
+                }
+
+                if (thdChart) {
+                    thdChart.data.labels = labels;
+                    thdChart.data.datasets[0].data = thdA;
+                    thdChart.data.datasets[1].data = thdB;
+                    thdChart.data.datasets[2].data = thdC;
+                    thdChart.update('none');
+                }
+            }
+        }
+
+
+        // Excel 내보내기
+        async function exportToExcel() {
+            try {
+                showLoading('Excel 파일을 생성하는 중...');
+                
+                const response = await fetch('/api/export', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    showSuccess(`Excel 파일이 생성되었습니다: ${result.filename} (${result.data_count}개 데이터)`);
+                } else {
+                    showError(result.message);
+                }
+            } catch (error) {
+                console.error('Excel 내보내기 실패:', error);
+                showError('Excel 내보내기에 실패했습니다.');
+            }
+        }
+
+        // 데이터 새로고침
+        async function refreshData() {
+            showLoading('데이터를 새로고침하는 중...');
+            await Promise.all([
+                fetchLatestData(),
+                fetchStats()
+            ]);
+            hideLoading();
+        }
+
+        // 자동 새로고침 토글
+        function toggleAutoRefresh() {
+            autoRefresh = !autoRefresh;
+            const button = event.target;
+            
+            if (autoRefresh) {
+                button.textContent = '⏸️ 자동새로고침';
+                button.classList.remove('btn-warning');
+                button.classList.add('btn');
+                startAutoRefresh();
+            } else {
+                button.textContent = '▶️ 자동새로고침';
+                button.classList.remove('btn');
+                button.classList.add('btn-warning');
+                stopAutoRefresh();
+            }
+        }
+
+        // 자동 새로고침 시작
+        function startAutoRefresh() {
+            refreshInterval = setInterval(() => {
+                fetchLatestData();
+                fetchStats();
+            }, 30000); // 30초마다
+        }
+
+        // 자동 새로고침 중지
+        function stopAutoRefresh() {
+            if (refreshInterval) {
+                clearInterval(refreshInterval);
+                refreshInterval = null;
+            }
+        }
+
+        // 알림 표시 함수들
+        function showSuccess(message) {
+            const alert = document.getElementById('successAlert');
+            alert.textContent = message;
+            alert.style.display = 'block';
+            setTimeout(() => {
+                alert.style.display = 'none';
+            }, 5000);
+        }
+
+        function showError(message) {
+            const alert = document.getElementById('errorAlert');
+            alert.textContent = message;
+            alert.style.display = 'block';
+            setTimeout(() => {
+                alert.style.display = 'none';
+            }, 5000);
+        }
+
+        function showLoading(message) {
+            // 로딩 표시 로직 (필요시 구현)
+            console.log(message);
+        }
+
+        function hideLoading() {
+            // 로딩 숨기기 로직 (필요시 구현)
+        }
+
+        // 페이지 로드 시 초기화
+        document.addEventListener('DOMContentLoaded', function() {
+            initCharts();
+            refreshData();
+            startAutoRefresh();
+        });
+    </script>
+</body>
+</html>
